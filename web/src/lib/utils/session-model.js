@@ -6,8 +6,18 @@
  * truth, and this is a projection of it. Each event kind is a row in
  * REDUCERS; a kind with no row is simply ignored.
  *
- * @import { Alert, AgentLane, CollectorEvent, ContainerState, Count, FileActivity, SecurityReport, SessionModel, TestRun, ToolSpan } from '$lib/types.js'
+ * @import { Alert, AgentLane, CollectorEvent, ContainerState, Count, FileActivity, SecurityReport, SessionModel, SessionUsage, TestRun, TokenUsage, ToolSpan, UsageShare } from '$lib/types.js'
  */
+
+import {
+  addUsage,
+  contextTokens,
+  contextWindowOf,
+  costOf,
+  emptyUsage,
+  totalTokens,
+  usageFrom,
+} from './token-usage.js';
 
 const MAIN = 'main';
 
@@ -15,6 +25,9 @@ const MAIN = 'main';
 const FAILURE_STREAK = 3;
 
 const MAX_DEPTH = 8;
+
+/** @param {string} id */
+const fallbackAgentLabel = id => (id === MAIN ? 'principal' : 'subagente');
 
 /** @type {Record<string, (event: CollectorEvent) => ContainerState['state']>} */
 const CONTAINER_STATES = {
@@ -43,8 +56,19 @@ const MCP_SERVER = /^mcp__([^_]+(?:_[^_]+)*?)__/;
  * @property {Map<string, number>} agentTypes
  * @property {Map<string, { name: string, count: number }>} streaks
  * @property {SecurityReport|null} security
+ * @property {UsageAccumulator} usage
  * @property {number} startMs
  * @property {number} endMs
+ */
+
+/**
+ * @typedef {{ usage: TokenUsage, costUsd: number|null }} UsageBucket
+ *
+ * @typedef {Object} UsageAccumulator
+ * @property {Map<string, UsageBucket>} byModel
+ * @property {Map<string, UsageBucket>} byAgent
+ * @property {Set<string>} messages
+ * @property {{ id: string, model: string|null, usage: TokenUsage }|null} lastMain
  */
 
 /** @returns {Accumulator} */
@@ -60,6 +84,7 @@ const emptyAccumulator = () => ({
   agentTypes: new Map(),
   streaks: new Map(),
   security: null,
+  usage: { byModel: new Map(), byAgent: new Map(), messages: new Set(), lastMain: null },
   startMs: Infinity,
   endMs: -Infinity,
 });
@@ -122,8 +147,59 @@ const trackStreak = (acc, span) => {
   acc.streaks.set(key, { name: span.name, count: previous + 1 });
 };
 
+/**
+ * A cost stays null only while nothing in the bucket has a known price.
+ *
+ * @param {number|null} a
+ * @param {number|null} b
+ */
+const addCost = (a, b) => (a === null && b === null ? null : (a ?? 0) + (b ?? 0));
+
+/**
+ * @param {Map<string, UsageBucket>} buckets
+ * @param {string} key
+ * @param {TokenUsage} usage
+ * @param {number|null} costUsd
+ */
+const addToBucket = (buckets, key, usage, costUsd) => {
+  const bucket = buckets.get(key) ?? { usage: emptyUsage(), costUsd: null };
+  buckets.set(key, {
+    usage: addUsage(bucket.usage, usage),
+    costUsd: addCost(bucket.costUsd, costUsd),
+  });
+};
+
+/**
+ * Each usage event is what one message added; a message streamed over
+ * several lines arrives as several events with the same id.
+ *
+ * @param {UsageAccumulator} acc
+ * @param {CollectorEvent} event
+ */
+const countUsage = (acc, event) => {
+  const usage = usageFrom(event.data);
+  const model = typeof event.data.model === 'string' ? event.data.model : null;
+  const costUsd = costOf(model, usage);
+  const id = String(event.data.messageId ?? `seq-${event.seq}`);
+
+  addToBucket(acc.byModel, model ?? '?', usage, costUsd);
+  addToBucket(acc.byAgent, event.agentId, usage, costUsd);
+  acc.messages.add(id);
+
+  if (event.agentId !== MAIN) return;
+  const same = acc.lastMain?.id === id;
+  acc.lastMain = {
+    id,
+    model,
+    usage: same && acc.lastMain ? addUsage(acc.lastMain.usage, usage) : usage,
+  };
+};
+
 /** @type {Record<string, (acc: Accumulator, event: CollectorEvent, ms: number) => void>} */
 const REDUCERS = {
+  // No lane of its own: an agent shows up on the timeline by what it does.
+  usage: (acc, event) => countUsage(acc.usage, event),
+
   'session.start': (acc, event, ms) => {
     laneFor(acc, event, ms);
   },
@@ -264,6 +340,48 @@ const toCounts = counter =>
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 
 /**
+ * @param {Map<string, UsageBucket>} buckets
+ * @param {(key: string) => string} labelOf
+ * @returns {UsageShare[]}
+ */
+const toShares = (buckets, labelOf) =>
+  [...buckets.entries()]
+    .map(([id, bucket]) => ({
+      id,
+      label: labelOf(id),
+      tokens: totalTokens(bucket.usage),
+      costUsd: bucket.costUsd,
+    }))
+    .sort((a, b) => b.tokens - a.tokens);
+
+/**
+ * @param {Accumulator} acc
+ * @returns {SessionUsage}
+ */
+const usageOf = acc => {
+  const { byModel, byAgent, messages, lastMain } = acc.usage;
+  const buckets = [...byModel.values()];
+  const total = buckets.reduce((sum, bucket) => addUsage(sum, bucket.usage), emptyUsage());
+
+  return {
+    total,
+    tokens: totalTokens(total),
+    costUsd: buckets.reduce((sum, bucket) => sum + (bucket.costUsd ?? 0), 0),
+    unpriced: [...byModel.entries()].filter(([, b]) => b.costUsd === null).map(([model]) => model),
+    messages: messages.size,
+    byModel: toShares(byModel, model => model),
+    byAgent: toShares(byAgent, id => acc.agents.get(id)?.type ?? fallbackAgentLabel(id)),
+    context: lastMain
+      ? {
+          tokens: contextTokens(lastMain.usage),
+          window: contextWindowOf(lastMain.model),
+          model: lastMain.model,
+        }
+      : null,
+  };
+};
+
+/**
  * @param {Accumulator} acc
  * @returns {Alert[]}
  */
@@ -346,6 +464,7 @@ export const buildSessionModel = (events, nowMs) => {
       agentTypes: toCounts(acc.agentTypes),
     },
     security: acc.security,
+    usage: usageOf(acc),
     alerts: alertsOf(acc),
   };
 };

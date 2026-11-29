@@ -45,7 +45,8 @@ The collector listens to Claude Code two ways, with nothing to configure:
   before the hooks existed (Claude Code reads hooks only at start) and
   sessions with hooks turned off. Transcripts written in the last 6 hours are
   read from the start; older ones only from where they are now. A session that
-  sends hooks is never counted twice.
+  sends hooks is never counted twice. Token usage comes only from here (hooks
+  carry none), so it is read for every session, hooked or not.
 
 Running natively is the simplest setup: the collector sees your project folders
 and the Docker daemon exactly as Claude Code does.
@@ -120,6 +121,7 @@ Claude Code keeps working with the dashboard closed.
 | Files | `Edit` / `Write` hooks (with author), plus a watcher on the session folder for changes made by scripts and generators. |
 | Resources | `Skill`, `Agent` and `mcp__*` tool calls. |
 | Security | `npm audit --json` in the session folder: at session start, and again when `package.json` / `package-lock.json` change or an install command runs. Needs a `package-lock.json`; npm only for now. |
+| Consumo | The `usage` block of every assistant message in the session's transcripts (main agent and subagents): uncached input, output, cache writes and cache reads, per model and per agent. The cost is an estimate at the Claude API's list prices, kept in `web/src/lib/utils/token-usage.js`; a subscription plan is not billed per token, and plan limits are not in the transcripts. The context bar is what the main agent's latest message read against the model's window. The session list shows each session's total and the sum of all listed sessions. |
 | Alerts | Critical or high vulnerabilities, last test run failing, a container that died with a non-zero code, a tool failing 3 times in a row. |
 
 ---

@@ -37,8 +37,25 @@ describe('InstrumentsBar', () => {
     expect(unsafe).not.toHaveAttribute('href');
   });
 
+  it('shows what the session consumed and how full the context is', () => {
+    render(InstrumentsBar, { model, cwd: '/repo' });
+
+    const usage = screen.getByRole('region', { name: 'Consumo' });
+    expect(usage).toHaveTextContent(/49,9 mil\s*tokens/);
+    expect(usage).toHaveTextContent('≈ US$ 0,21');
+    expect(usage).toHaveTextContent('3 respostas');
+    expect(within(usage).getByRole('meter', { name: 'Contexto usado' })).toHaveAttribute(
+      'aria-valuenow',
+      '2'
+    );
+    expect(within(usage).getByText('Explore')).toBeInTheDocument();
+    expect(within(usage).getByText('opus-5-5')).toBeInTheDocument();
+  });
+
   it('reads sensibly before anything happened', () => {
     render(InstrumentsBar, { model: buildSessionModel([], 0) });
+
+    expect(screen.getByText('nada consumido ainda')).toBeInTheDocument();
 
     expect(screen.getByText('sem execução')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Arquivos' })).toHaveTextContent(/0\s*alterados/);

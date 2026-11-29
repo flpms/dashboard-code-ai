@@ -1,7 +1,14 @@
 <script>
   import Reading from '$lib/components/ui/reading.svelte';
   import Tile from '$lib/components/ui/tile.svelte';
-  import { safeLink, shortPath } from '$lib/utils/format.js';
+  import {
+    formatPercent,
+    formatTokens,
+    formatUsd,
+    safeLink,
+    shortModel,
+    shortPath,
+  } from '$lib/utils/format.js';
 
   /**
    * The wall of live tiles at the top: one reading per instrument, taken in at
@@ -9,7 +16,7 @@
    * until it has something to say; failing tests, a known CVE or an alert
    * switch it to a signal tint. Props in, nothing out.
    *
-   * @import { SessionModel } from '$lib/types.js'
+   * @import { SessionModel, TokenUsage } from '$lib/types.js'
    * @type {{ model: SessionModel, cwd?: string|null }}
    */
   let { model, cwd = null } = $props();
@@ -49,7 +56,39 @@
     security: 'md:col-span-2 md:row-span-2 xl:col-span-3',
     files: 'md:col-span-2 xl:col-span-3',
     resources: 'md:col-span-2',
+    usage: 'md:col-span-4 xl:col-span-10',
   });
+
+  // How the tokens split, in the order the API bills them.
+  const USAGE_PARTS = Object.freeze([
+    { key: 'input', label: 'entrada', of: (/** @type {TokenUsage} */ u) => u.input },
+    { key: 'output', label: 'saída', of: (/** @type {TokenUsage} */ u) => u.output },
+    {
+      key: 'cacheWrite',
+      label: 'cache gravado',
+      of: (/** @type {TokenUsage} */ u) => u.cacheWrite5m + u.cacheWrite1h,
+    },
+    { key: 'cacheRead', label: 'cache lido', of: (/** @type {TokenUsage} */ u) => u.cacheRead },
+  ]);
+
+  // The context bar warns as the main agent nears its window: past 80% Claude
+  // Code is close to compacting the conversation.
+  const CONTEXT_LEVELS = Object.freeze([
+    { below: 0.5, bar: 'bg-white/85' },
+    { below: 0.8, bar: 'bg-amber-200' },
+    { below: Infinity, bar: 'bg-red-300' },
+  ]);
+
+  const usage = $derived(model.usage);
+  const contextRatio = $derived(
+    usage.context?.window ? Math.min(1, usage.context.tokens / usage.context.window) : null
+  );
+  const contextBar = $derived(
+    CONTEXT_LEVELS.find(level => (contextRatio ?? 0) < level.below) ?? CONTEXT_LEVELS[0]
+  );
+
+  /** @param {number|null} cost */
+  const costLabel = cost => (cost === null ? 'sem preço' : `≈ ${formatUsd(cost)}`);
 
   const security = $derived(model.security);
 
@@ -85,6 +124,96 @@
 <div
   class="grid grid-flow-row-dense grid-cols-1 gap-2 md:auto-rows-[200px] md:grid-cols-4 xl:grid-cols-10"
 >
+  <Tile label="Consumo" tint="usage" class={PLACEMENT.usage}>
+    <div
+      class="grid min-h-0 flex-1 grid-cols-1 gap-x-8 gap-y-3 md:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)]"
+    >
+      <div class="flex flex-col gap-1">
+        <Reading value={formatTokens(usage.tokens)} unit="tokens" />
+        <p class="text-[15px] leading-snug font-light">
+          {usage.messages ? costLabel(usage.costUsd) : 'nada consumido ainda'}
+          <span class="block text-[13px] opacity-70">
+            {usage.messages
+              ? `${usage.messages} resposta${usage.messages === 1 ? '' : 's'} · preço de API`
+              : 'lido dos transcripts do Claude Code'}
+          </span>
+        </p>
+        {#if usage.unpriced.length}
+          <p class="text-[11.5px] opacity-70">sem preço: {usage.unpriced.join(', ')}</p>
+        {/if}
+      </div>
+
+      <div class="flex min-w-0 flex-col gap-2">
+        <ul class="grid grid-cols-2 gap-1 sm:grid-cols-4" aria-label="Tokens por tipo">
+          {#each USAGE_PARTS as part (part.key)}
+            <li class="bg-black/20 px-2 py-1.5 text-xs font-light">
+              <span class="font-display block text-2xl font-extralight tabular-nums">
+                {formatTokens(part.of(usage.total))}
+              </span>
+              {part.label}
+            </li>
+          {/each}
+        </ul>
+        {#if usage.context}
+          <div class="flex flex-col gap-1 text-[12.5px]">
+            <span class="flex justify-between gap-2">
+              <span>contexto do agente principal</span>
+              <span class="tabular-nums opacity-85">
+                {formatTokens(usage.context.tokens)}
+                {#if usage.context.window}
+                  de {formatTokens(usage.context.window)} · {formatPercent(contextRatio)}
+                {/if}
+              </span>
+            </span>
+            {#if contextRatio !== null}
+              <span
+                class="h-1.5 w-full bg-white/15"
+                role="meter"
+                aria-label="Contexto usado"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(contextRatio * 100)}
+              >
+                <span
+                  class={`block h-full ${contextBar.bar}`}
+                  style={`width: ${contextRatio * 100}%`}
+                ></span>
+              </span>
+            {/if}
+          </div>
+        {/if}
+      </div>
+
+      <div class="grid min-w-0 grid-cols-2 gap-x-4 text-[12.5px]">
+        <ul class="flex min-w-0 flex-col gap-0.5" aria-label="Por agente">
+          <li class="text-[11.5px] opacity-70">por agente</li>
+          {#each usage.byAgent.slice(0, 4) as share (share.id)}
+            <li class="flex min-w-0 items-center gap-2" title={costLabel(share.costUsd)}>
+              <span class="truncate">{share.label}</span>
+              <span class="ml-auto shrink-0 tabular-nums opacity-75"
+                >{formatTokens(share.tokens)}</span
+              >
+            </li>
+          {/each}
+        </ul>
+        <ul class="flex min-w-0 flex-col gap-0.5" aria-label="Por modelo">
+          <li class="text-[11.5px] opacity-70">por modelo</li>
+          {#each usage.byModel.slice(0, 4) as share (share.id)}
+            <li
+              class="flex min-w-0 items-center gap-2"
+              title={`${formatTokens(share.tokens)} tokens`}
+            >
+              <span class="truncate">{shortModel(share.label)}</span>
+              <span class="ml-auto shrink-0 tabular-nums opacity-75"
+                >{costLabel(share.costUsd)}</span
+              >
+            </li>
+          {/each}
+        </ul>
+      </div>
+    </div>
+  </Tile>
+
   <Tile label="Testes" tint={testTint} class={PLACEMENT.tests}>
     <Reading value={lastRun ? lastRun.passed : '—'} size="lg" />
     <p class="text-[15px] leading-snug font-light">

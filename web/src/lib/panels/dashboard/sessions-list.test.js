@@ -27,4 +27,9 @@ describe('SessionsList', () => {
     render(SessionsList, { sessions: [SESSION_SUMMARY], nowMs: NOW + 10 * 60_000 });
     expect(screen.queryByText('ao vivo')).not.toBeInTheDocument();
   });
+
+  it('shows under each session what it consumed', () => {
+    render(SessionsList, { sessions: [SESSION_SUMMARY], nowMs: NOW });
+    expect(screen.getByText('49,9 mil tokens · ≈ US$ 0,21')).toBeInTheDocument();
+  });
 });

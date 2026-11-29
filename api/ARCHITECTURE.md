@@ -149,7 +149,12 @@ Transcripts are a second door into the same pipeline: `v1/domain/transcript.js`
 turns each line into the hook payload Claude Code would have sent, and
 `Collector.recordTranscriptEntry` feeds it to the same normalizer with the
 line's own timestamp. A session that has sent an HTTP hook in this run is
-skipped there, so nothing is counted twice.
+skipped there, so nothing is counted twice — except for token usage, which
+only transcripts carry. `translator.usage` turns each assistant line into a
+`TranscriptUsage` payload holding what that message added since its last line
+(`v1/domain/token-usage.js`), normalised to a `usage` event; summing the events
+is the exact total, which is how `GET /v1/sessions` reports each session's
+`usage` per model.
 
 ---
 

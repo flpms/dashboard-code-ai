@@ -2,6 +2,8 @@
 
 import { categorizeTool } from './tool-categories.js';
 import { parseTestSummary } from './test-summary.js';
+import { cleanUsage, isEmptyUsage } from './token-usage.js';
+import { USAGE_EVENT } from './transcript.js';
 
 /**
  * Claude Code hook payload → the collector's common event shape.
@@ -123,6 +125,23 @@ const toolEnd = status => (payload, now) => {
   return [event, ...derived];
 };
 
+// The usage of one assistant message, from the transcript translator. Over
+// HTTP the schema strips `usage`, so a posted copy adds nothing and is dropped.
+const usageEvent = (payload, now) => {
+  const usage = cleanUsage(payload.usage);
+  if (isEmptyUsage(usage)) return [];
+  const model = typeof payload.model === 'string' ? payload.model.slice(0, 200) : null;
+  return [
+    {
+      ...base(payload, now),
+      kind: 'usage',
+      name: model,
+      category: 'usage',
+      data: { ...usage, model, messageId: payload.message_id ?? null },
+    },
+  ];
+};
+
 const HOOK_HANDLERS = Object.freeze({
   SessionStart: (payload, now) => [
     {
@@ -168,6 +187,7 @@ const HOOK_HANDLERS = Object.freeze({
       data: { message: truncate(payload.message, 500) },
     },
   ],
+  [USAGE_EVENT]: usageEvent,
 });
 
 const unknownHook = (payload, now) => [

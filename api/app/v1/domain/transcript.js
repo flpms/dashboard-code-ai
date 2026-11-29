@@ -19,7 +19,13 @@
  * @typedef {{ payload: Record<string, any>, ts: string }} TranslatedHook
  */
 
+import { UsageTracker } from './token-usage.js';
+
 const CONVERSATION = Object.freeze(new Set(['user', 'assistant']));
+
+// Not a Claude Code hook: the name the translator gives the usage of an
+// assistant message, which only the transcript records.
+export const USAGE_EVENT = 'TranscriptUsage';
 
 const blocksOf = entry => (Array.isArray(entry.message?.content) ? entry.message.content : []);
 
@@ -41,6 +47,7 @@ export const TranscriptTranslator = () => {
   const startedAgents = new Set();
   const stoppedTurns = new Set();
   const subagentByLaunch = new Map();
+  const usageTracker = UsageTracker();
 
   /**
    * Remembers which subagent a launching Agent call started, from the
@@ -149,5 +156,29 @@ export const TranscriptTranslator = () => {
     );
   };
 
-  return { linkSubagent, translate };
+  /**
+   * The tokens an assistant line adds to its session. Kept apart from
+   * `translate` because it is read even for sessions that send hooks: hooks
+   * carry no usage.
+   *
+   * @param {Record<string, any>} entry  one parsed transcript line
+   * @param {TranscriptSource} source
+   * @returns {TranslatedHook[]}
+   */
+  const usage = (entry, source) => {
+    if (entry?.type !== 'assistant' || !entry.sessionId || !entry.timestamp) return [];
+    const tracked = usageTracker.track(entry.message);
+    if (!tracked) return [];
+
+    const payload = {
+      ...common(entry, source),
+      hook_event_name: USAGE_EVENT,
+      message_id: tracked.messageId,
+      model: tracked.model,
+      usage: tracked.usage,
+    };
+    return [{ payload, ts: entry.timestamp }];
+  };
+
+  return { linkSubagent, translate, usage };
 };

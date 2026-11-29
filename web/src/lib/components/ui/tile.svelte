@@ -25,6 +25,7 @@
     files: '[--tile:var(--color-tile-files)]',
     resources: '[--tile:var(--color-tile-resources)]',
     security: '[--tile:var(--color-tile-security)]',
+    usage: '[--tile:var(--color-tile-usage)]',
     neutral: '[--tile:var(--color-tile-neutral)]',
     warning: '[--tile:var(--color-tile-warning)]',
     critical: '[--tile:var(--color-tile-critical)]',

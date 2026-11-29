@@ -99,4 +99,28 @@ describe('TranscriptTranslator', () => {
     );
     assert.deepEqual(translated, []);
   });
+
+  it('reads the tokens of each assistant message once, per agent and model', () => {
+    const translator = TranscriptTranslator();
+    const usage = [
+      ...lines('main.jsonl').flatMap(entry => translator.usage(entry, MAIN)),
+      ...lines('subagent.jsonl').flatMap(entry => translator.usage(entry, EXPLORE)),
+    ].map(({ payload }) => payload);
+
+    assert.ok(usage.every(payload => payload.hook_event_name === 'TranscriptUsage'));
+    assert.deepEqual(
+      usage.map(payload => [payload.message_id, payload.usage.output]),
+      [
+        ['msg_1', 40],
+        ['msg_2', 30],
+        ['msg_3', 10],
+        ['msg_3', 15],
+        ['msg_s1', 20],
+        ['msg_s2', 15],
+      ]
+    );
+    assert.equal(usage[0].model, 'claude-opus-5-5');
+    assert.equal(usage[0].usage.cacheWrite1h, 1000);
+    assert.equal(usage.at(-1).agent_id, 'abc123');
+  });
 });

@@ -115,6 +115,7 @@ export const Collector = dependencies => {
   const ingest = (data, now) => {
     const events = normalizeHook(data, now);
     const [first] = events;
+    if (!first) return [];
 
     const isNew = sessionsRepository.touch({
       id: first.sessionId,
@@ -154,7 +155,8 @@ export const Collector = dependencies => {
   };
 
   /**
-   * One line of a Claude Code transcript, for sessions that send no hooks.
+   * One line of a Claude Code transcript. Its token usage is always recorded,
+   * because hooks carry none; the rest only for sessions that send no hooks.
    *
    * @param {{ entry: Record<string, any>, source: { agentId: string|null, agentType: string|null, launchedBy: string|null } }} line
    * @returns {object[]} the stored events
@@ -167,9 +169,12 @@ export const Collector = dependencies => {
           agentType: source.agentType,
         });
       }
-      if (hookedSessions.has(entry.sessionId)) return [];
+      const toEvents = ({ payload, ts }) => ingest(payload, ts);
+      const activity = hookedSessions.has(entry.sessionId)
+        ? []
+        : transcripts.translate(entry, source).flatMap(toEvents);
 
-      return transcripts.translate(entry, source).flatMap(({ payload, ts }) => ingest(payload, ts));
+      return [...activity, ...transcripts.usage(entry, source).flatMap(toEvents)];
     } catch (error) {
       logFailure('Collector::recordTranscriptEntry', error);
       return [];
@@ -182,7 +187,9 @@ export const Collector = dependencies => {
   const listSessions = async ({ data, onFinish }) => {
     Logger.verbose('Collector::listSessions');
     try {
-      return onFinish.OK({ sessions: serializeSessionList(sessionsRepository.list(data.limit)) });
+      const sessions = sessionsRepository.list(data.limit);
+      const usage = eventsRepository.usageBySession(sessions.map(session => session.id));
+      return onFinish.OK({ sessions: serializeSessionList(sessions, usage) });
     } catch (error) {
       logFailure('Collector::listSessions', error);
       return onFinish.SERVICE_UNAVAILABLE(HTTP_MESSAGES.SERVICE_UNAVAILABLE);

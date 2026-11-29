@@ -62,8 +62,27 @@ export const EventsRepository = ({ db, logger }) => {
       ).lastInsertRowid
     );
 
+  // How many tokens each session spent, per model: the sum of its usage
+  // events, which record only what each message added. The ids come from the
+  // sessions page, so the list is short; they are bound as one JSON array.
+  const usageBySession = db.prepare(
+    `SELECT session_id,
+       json_extract(data, '$.model') AS model,
+       SUM(json_extract(data, '$.input')) AS input,
+       SUM(json_extract(data, '$.output')) AS output,
+       SUM(json_extract(data, '$.cacheWrite5m')) AS cache_write_5m,
+       SUM(json_extract(data, '$.cacheWrite1h')) AS cache_write_1h,
+       SUM(json_extract(data, '$.cacheRead')) AS cache_read
+     FROM events
+     WHERE kind = 'usage' AND session_id IN (SELECT value FROM json_each(?))
+     GROUP BY session_id, model`
+  );
+
   return {
     insert,
+    /** @param {string[]} sessionIds */
+    usageBySession: sessionIds =>
+      sessionIds.length ? usageBySession.all(JSON.stringify(sessionIds)) : [],
     listBySession: (sessionId, afterSeq, limit) =>
       statements.bySession.all(sessionId, afterSeq, limit),
     agentLaunches: sessionId => statements.agentLaunches.all(sessionId),

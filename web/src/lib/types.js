@@ -32,6 +32,45 @@
  * @property {string} lastEventAt
  * @property {string|null} endedAt
  * @property {number} eventCount
+ * @property {UsageRow[]} usage  tokens spent, one row per model
+ */
+
+/**
+ * Tokens, split the way the Claude API bills them.
+ *
+ * @typedef {Object} TokenUsage
+ * @property {number} input         uncached input
+ * @property {number} output        output, thinking included
+ * @property {number} cacheWrite5m  input written to the 5-minute cache
+ * @property {number} cacheWrite1h  input written to the 1-hour cache
+ * @property {number} cacheRead     input served from the cache
+ */
+
+/**
+ * @typedef {TokenUsage & { model: string|null }} UsageRow
+ */
+
+/**
+ * @typedef {Object} UsageShare
+ * @property {string} id      the model id, or the agent id
+ * @property {string} label
+ * @property {number} tokens
+ * @property {number|null} costUsd  null when no model it used has a known price
+ */
+
+/**
+ * How much a session consumed, derived from its `usage` events.
+ *
+ * @typedef {Object} SessionUsage
+ * @property {TokenUsage} total
+ * @property {number} tokens
+ * @property {number} costUsd           estimate, over the models with a known price
+ * @property {string[]} unpriced        models without a known price
+ * @property {number} messages          assistant messages counted
+ * @property {UsageShare[]} byModel     largest first
+ * @property {UsageShare[]} byAgent     largest first
+ * @property {{ tokens: number, window: number|null, model: string|null }|null} context
+ *   what the main agent's latest message read, against the model's window
  */
 
 /**
@@ -132,6 +171,7 @@
  * @property {number} filesRead
  * @property {{ skills: Count[], mcp: Count[], agentTypes: Count[] }} resources
  * @property {SecurityReport|null} security
+ * @property {SessionUsage} usage
  * @property {Alert[]} alerts
  */
 

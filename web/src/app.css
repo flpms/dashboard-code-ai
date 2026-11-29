@@ -29,6 +29,7 @@
   --color-tile-files: oklch(0.62 0.13 85);
   --color-tile-resources: oklch(0.47 0.18 280);
   --color-tile-security: oklch(0.55 0.2 27);
+  --color-tile-usage: oklch(0.5 0.13 250);
   --color-tile-neutral: oklch(0.26 0.03 275);
   --color-tile-critical: oklch(0.55 0.2 27);
   --color-tile-warning: oklch(0.68 0.15 75);
