@@ -1,11 +1,12 @@
 <script>
-  import { baseName, formatDateTime } from '$lib/utils/format.js';
+  import { baseName, formatDateTime, formatTokens, formatUsd } from '$lib/utils/format.js';
+  import { summarizeUsage } from '$lib/utils/token-usage.js';
 
   /**
    * The sessions the collector has seen, most recent first, as the panorama
    * header of the live-tiles layout: the selected one is bright, the others
    * wait dimmed to its right. A session with activity in the last few minutes
-   * and no end is marked live.
+   * and no end is marked live; under each name, what it has consumed.
    *
    * @import { SessionSummary } from '$lib/types.js'
    * @type {{
@@ -18,6 +19,12 @@
   let { sessions, selectedId = null, nowMs, onselect } = $props();
 
   const LIVE_WINDOW_MS = 5 * 60_000;
+
+  /** @param {SessionSummary} session */
+  const consumptionOf = session => {
+    const { tokens, costUsd } = summarizeUsage(session.usage);
+    return tokens ? `${formatTokens(tokens)} tokens · ≈ ${formatUsd(costUsd)}` : '';
+  };
 
   /** @param {SessionSummary} session */
   const isLive = session =>
@@ -53,6 +60,11 @@
             class="font-display text-[28px] leading-tight font-extralight tracking-tight group-aria-[current=true]:text-[56px] group-aria-[current=true]:leading-none"
             >{baseName(session.cwd)}</span
           >
+          {#if consumptionOf(session)}
+            <span class="text-[11px] font-light tracking-wide tabular-nums">
+              {consumptionOf(session)}
+            </span>
+          {/if}
         </button>
       </li>
     {/each}

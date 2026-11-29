@@ -116,7 +116,9 @@ reaches the browser: every `PUBLIC_` variable is compiled into the bundle.
    more events with a `kind` (`tool.start`, `tool.end`, `agent.start`,
    `test.result`, `file.change`, …). Pure functions, no I/O.
 4. **Is stored.** The repository appends it to SQLite with a sequence number.
-   A session that sends hooks is not read again from its transcript.
+   A session that sends hooks is not read again from its transcript, except
+   for the `usage` events (tokens per assistant message), which only the
+   transcript carries.
 5. **Is announced.** The event bus pushes it to every open `/v1/stream`.
 6. **Is drawn.** The page appends it to the session's event log and the
    dashboard re-derives everything it shows with `buildSessionModel(events)`

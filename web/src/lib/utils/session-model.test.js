@@ -133,4 +133,52 @@ describe('buildSessionModel', () => {
     expect(empty.agents).toEqual([]);
     expect(empty.range).toEqual({ startMs: NOW, endMs: NOW });
   });
+
+  it('adds up the tokens of the session, per model and per agent, with an estimated cost', () => {
+    const { usage } = model;
+
+    expect(usage.tokens).toBe(49_917);
+    expect(usage.messages).toBe(3);
+    expect(usage.total.output).toBe(900);
+    expect(usage.costUsd).toBeCloseTo(0.186028 + 0.02202);
+    expect(usage.byModel.map(share => share.id)).toEqual(['claude-opus-5-5', 'claude-sonnet-5-5']);
+    expect(usage.byAgent.map(share => [share.label, share.tokens])).toEqual([
+      ['principal', 41_707],
+      ['Explore', 8_210],
+    ]);
+  });
+
+  it("measures the main agent's context from its latest message, streamed lines included", () => {
+    expect(model.usage.context).toEqual({
+      tokens: 21_002,
+      window: 1_000_000,
+      model: 'claude-opus-5-5',
+    });
+  });
+
+  it('keeps the cost of a model without a price apart', () => {
+    const unknown = buildSessionModel(
+      [extra(1, { kind: 'usage', data: { model: 'mystery', messageId: 'm', output: 50 } })],
+      NOW
+    );
+    expect(unknown.usage.tokens).toBe(50);
+    expect(unknown.usage.costUsd).toBe(0);
+    expect(unknown.usage.unpriced).toEqual(['mystery']);
+    expect(unknown.usage.byModel[0].costUsd).toBeNull();
+  });
+
+  it('draws no lane for an agent known only from its usage', () => {
+    const only = buildSessionModel(
+      [
+        extra(1, {
+          kind: 'usage',
+          agentId: 'ghost',
+          data: { model: 'claude-opus-5-5', output: 5 },
+        }),
+      ],
+      NOW
+    );
+    expect(only.agents).toEqual([]);
+    expect(only.usage.byAgent[0].label).toBe('subagente');
+  });
 });

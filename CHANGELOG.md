@@ -13,6 +13,15 @@ How to write an entry is in [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
 
 ### Added
 
+- A **consumo** tile: the tokens the session spent (input, output, cache
+  written, cache read), an estimated cost at the Claude API's list prices, how
+  full the main agent's context is, and the split per agent and per model. The
+  session list shows what each session consumed and the total of all listed
+  sessions. Usage is read from Claude Code's transcripts, also for sessions
+  that send hooks; `GET /v1/sessions` now returns each session's `usage` per
+  model.
+  ([#30](https://github.com/flpms/dashboard-code-ai/pull/30))
+
 - An **atualizar** button that rescans Claude Code's transcripts for sessions
   the panel has not shown yet and says how many it found, and a **configurações**
   side menu: install or remove the hooks on the spot, turn automatic

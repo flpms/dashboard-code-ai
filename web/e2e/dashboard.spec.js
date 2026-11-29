@@ -45,6 +45,14 @@ test.describe('dashboard', () => {
     await expect(page.getByRole('button', { name: /Grep: TODO/ })).toBeVisible();
   });
 
+  test('shows what the session consumed, in the tile and in the session list', async ({ page }) => {
+    await stubCollector(page);
+    await page.goto('/');
+
+    await expect(page.getByRole('region', { name: 'Consumo' })).toContainText(/49,9\smil\s*tokens/);
+    await expect(page.getByRole('navigation', { name: 'Sessões' })).toContainText(/≈ US\$\s0,21/);
+  });
+
   test('draws an event that arrives over the stream', async ({ page }) => {
     await stubCollector(page);
     await page.goto('/');

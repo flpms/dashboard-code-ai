@@ -292,7 +292,7 @@ describe('Collector::recordTranscriptEntry', () => {
     replay(collector);
 
     const events = await eventsOf(collector, SESSION);
-    const kinds = events.map(event => event.kind);
+    const kinds = events.map(event => event.kind).filter(kind => kind !== 'usage');
 
     assert.equal(events[0].kind, 'prompt');
     assert.equal(events[0].ts, '2026-11-27T10:00:01.000Z');
@@ -315,17 +315,43 @@ describe('Collector::recordTranscriptEntry', () => {
     assert.equal(end.agentId, 'abc123');
   });
 
-  it('ignores the transcript of a session that sends hooks', async () => {
+  it('reads only the token usage from the transcript of a session that sends hooks', async () => {
     const { collector } = buildCollector();
     await ingest(collector, hook('UserPromptSubmit', { session_id: SESSION, prompt: 'hi' }));
 
     replay(collector);
 
-    const events = await eventsOf(collector, SESSION);
-    assert.deepEqual(
-      events.map(event => event.kind),
-      ['prompt']
-    );
+    const kinds = new Set((await eventsOf(collector, SESSION)).map(event => event.kind));
+    assert.deepEqual([...kinds], ['prompt', 'usage']);
+  });
+
+  it('lists each session with the tokens it spent, per model', async () => {
+    const { collector } = buildCollector();
+    replay(collector);
+
+    const outcome = captureOutcome();
+    await collector.listSessions({ data: { limit: 10 }, onFinish: outcome.onFinish });
+    const [session] = outcome.last().payload.sessions;
+    const byModel = Object.fromEntries(session.usage.map(row => [row.model, row]));
+
+    assert.deepEqual(byModel['claude-opus-5-5'], {
+      model: 'claude-opus-5-5',
+      input: 6,
+      output: 95,
+      cacheWrite5m: 0,
+      cacheWrite1h: 1500,
+      cacheRead: 2200,
+    });
+    assert.equal(byModel['claude-sonnet-5-5'].cacheWrite5m, 500);
+    assert.equal(byModel['claude-sonnet-5-5'].output, 35);
+  });
+
+  it('drops a usage hook posted over HTTP, which the schema strips of its numbers', async () => {
+    const { collector } = buildCollector();
+    const outcome = await ingest(collector, hook('TranscriptUsage', { model: 'x' }));
+
+    assert.equal(outcome.name, 'NO_CONTENT');
+    assert.deepEqual(await eventsOf(collector), []);
   });
 
   it('knows which sessions are already stored', async () => {

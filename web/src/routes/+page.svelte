@@ -10,7 +10,8 @@
   import { SessionsService } from '$services/sessions.service.js';
   import { SettingsService } from '$services/settings.service.js';
   import { buildSessionModel } from '$lib/utils/session-model.js';
-  import { baseName } from '$lib/utils/format.js';
+  import { baseName, formatTokens, formatUsd } from '$lib/utils/format.js';
+  import { summarizeUsage, usageFrom } from '$lib/utils/token-usage.js';
 
   /**
    * The dashboard. The page is the only layer that knows about all the others:
@@ -76,6 +77,9 @@
   /** @type {Record<string, string>} */
   let settingsErrors = $state({});
 
+  // What every listed session consumed together.
+  const consumption = $derived(summarizeUsage(sessions.flatMap(session => session.usage ?? [])));
+
   const selected = $derived(sessions.find(session => session.id === selectedId) ?? null);
   const model = $derived(buildSessionModel(events, nowMs));
   const agentsById = $derived(new Map(model.agents.map(agent => [agent.id, agent])));
@@ -130,9 +134,18 @@
     const known = sessions.some(session => session.id === event.sessionId);
     if (!known) return loadSessions();
 
+    // A usage event is what one message added: one more row to sum.
+    const usage =
+      event.kind === 'usage' ? [{ model: event.data.model ?? null, ...usageFrom(event.data) }] : [];
+
     sessions = sessions.map(session =>
       session.id === event.sessionId
-        ? { ...session, lastEventAt: event.ts, eventCount: session.eventCount + 1 }
+        ? {
+            ...session,
+            lastEventAt: event.ts,
+            eventCount: session.eventCount + 1,
+            usage: [...(session.usage ?? []), ...usage],
+          }
         : session
     );
   };
@@ -295,6 +308,13 @@
         <span class={`h-2 w-2 ${STREAM_LABELS[streamStatus].dot}`} aria-hidden="true"></span>
         {STREAM_LABELS[streamStatus].text}{refreshNotice ? ` · ${refreshNotice}` : ''}
       </span>
+      {#if consumption.tokens}
+        <span class="tabular-nums" title="Soma das sessões listadas, a preço de API">
+          {sessions.length} sessões · {formatTokens(consumption.tokens)} tokens · ≈ {formatUsd(
+            consumption.costUsd
+          )}
+        </span>
+      {/if}
       {#if selected}
         <span
           class="max-w-full truncate font-mono text-[11px] text-white/45 md:max-w-[28rem]"

@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
-import { baseName, formatDateTime, formatDuration, safeLink, shortPath } from './format.js';
+import {
+  baseName,
+  formatDateTime,
+  formatDuration,
+  formatPercent,
+  formatTokens,
+  formatUsd,
+  safeLink,
+  shortModel,
+  shortPath,
+} from './format.js';
 
 describe('format helpers', () => {
   it('renders an em dash for a missing date instead of "Invalid Date"', () => {
@@ -36,5 +46,17 @@ describe('format helpers', () => {
     );
     expect(safeLink('javascript:alert(1)')).toBeUndefined();
     expect(safeLink(null)).toBeUndefined();
+  });
+
+  it('reads token counts and costs the way a person says them', () => {
+    expect(formatTokens(850)).toBe('850');
+    // Intl separates numbers from units with a no-break space.
+    expect(formatTokens(1_234_567)).toMatch(/^1,2\smi$/);
+    expect(formatTokens(null)).toBe('—');
+    expect(formatUsd(3.4)).toMatch(/^US\$\s3,40$/);
+    expect(formatUsd(0.004)).toMatch(/^< US\$\s0,01$/);
+    expect(formatUsd(0)).toMatch(/^US\$\s0,00$/);
+    expect(formatPercent(0.456)).toBe('46%');
+    expect(shortModel('claude-opus-5-5')).toBe('opus-5-5');
   });
 });

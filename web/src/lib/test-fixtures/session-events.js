@@ -234,6 +234,52 @@ export const SESSION_EVENTS = [
     status: 'ok',
     data: { runner: 'node', passed: 10, failed: 0, skipped: 0 },
   }),
+  // Token usage, read from the transcripts: what each assistant message added.
+  event(27, {
+    kind: 'usage',
+    name: 'claude-opus-5-5',
+    category: 'usage',
+    data: {
+      model: 'claude-opus-5-5',
+      messageId: 'msg_a',
+      input: 5,
+      output: 400,
+      cacheWrite1h: 20000,
+    },
+  }),
+  event(27, {
+    kind: 'usage',
+    agentId: 'sub-1',
+    agentType: 'Explore',
+    name: 'claude-sonnet-5-5',
+    category: 'usage',
+    data: {
+      model: 'claude-sonnet-5-5',
+      messageId: 'msg_b',
+      input: 10,
+      output: 200,
+      cacheWrite5m: 8000,
+    },
+  }),
+  event(28, {
+    kind: 'usage',
+    name: 'claude-opus-5-5',
+    category: 'usage',
+    data: {
+      model: 'claude-opus-5-5',
+      messageId: 'msg_c',
+      input: 2,
+      output: 100,
+      cacheWrite1h: 1000,
+      cacheRead: 20000,
+    },
+  }),
+  event(28, {
+    kind: 'usage',
+    name: 'claude-opus-5-5',
+    category: 'usage',
+    data: { model: 'claude-opus-5-5', messageId: 'msg_c', output: 200 },
+  }),
 ];
 
 export const SESSION_START_MS = T0;
@@ -242,7 +288,25 @@ export const SESSION_SUMMARY = {
   id: 'sess-1',
   cwd: '/repo',
   startedAt: at(0),
-  lastEventAt: at(26),
+  lastEventAt: at(28),
   endedAt: null,
   eventCount: SESSION_EVENTS.length,
+  usage: [
+    {
+      model: 'claude-opus-5-5',
+      input: 7,
+      output: 700,
+      cacheWrite5m: 0,
+      cacheWrite1h: 21000,
+      cacheRead: 20000,
+    },
+    {
+      model: 'claude-sonnet-5-5',
+      input: 10,
+      output: 200,
+      cacheWrite5m: 8000,
+      cacheWrite1h: 0,
+      cacheRead: 0,
+    },
+  ],
 };

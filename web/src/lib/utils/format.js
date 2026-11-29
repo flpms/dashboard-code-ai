@@ -70,3 +70,43 @@ export const baseName = path => (path ? (path.split(/[\\/]/).filter(Boolean).at(
  * @returns {string|undefined}
  */
 export const safeLink = url => (/^https:\/\//i.test(url ?? '') ? (url ?? undefined) : undefined);
+
+const compact = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 });
+const usd = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'USD' });
+const percent = new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 0 });
+
+/**
+ * A token count as a person reads it: "850", "12 mil", "1,2 mi".
+ *
+ * @param {number|null|undefined} value
+ * @returns {string}
+ */
+export const formatTokens = value =>
+  value === null || value === undefined || Number.isNaN(value) ? '—' : compact.format(value);
+
+/**
+ * An estimated cost in dollars; under a cent reads as such instead of "US$ 0,00".
+ *
+ * @param {number|null|undefined} value
+ * @returns {string}
+ */
+export const formatUsd = value => {
+  if (value === null || value === undefined || Number.isNaN(value)) return '—';
+  if (value > 0 && value < 0.01) return `< ${usd.format(0.01)}`;
+  return usd.format(value);
+};
+
+/**
+ * @param {number|null|undefined} ratio  0..1
+ * @returns {string}
+ */
+export const formatPercent = ratio =>
+  ratio === null || ratio === undefined || Number.isNaN(ratio) ? '—' : percent.format(ratio);
+
+/**
+ * A model id without the family prefix every model shares: "opus-5-5".
+ *
+ * @param {string|null|undefined} model
+ * @returns {string}
+ */
+export const shortModel = model => (model ? model.replace(/^claude-/, '') : '—');
