@@ -20,6 +20,7 @@ How to write an entry is in [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
   sessions. Usage is read from Claude Code's transcripts, also for sessions
   that send hooks; `GET /v1/sessions` now returns each session's `usage` per
   model.
+  ([#30](https://github.com/flpms/dashboard-code-ai/pull/30))
 
 - An **atualizar** button that rescans Claude Code's transcripts for sessions
   the panel has not shown yet and says how many it found, and a **configurações**
